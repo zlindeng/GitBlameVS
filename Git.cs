@@ -162,7 +162,7 @@ public class Git
             CreateGitStartInfo(args, workingDir),
             "git blame",
             WholeFileBlameTimeout,
-            cancellationToken);
+            cancellationToken).ConfigureAwait(false);
 
         if (result.ExitCode != 0)
         {
@@ -172,7 +172,9 @@ public class Git
             throw new GitCommandException("git blame", result.ExitCode, result.StandardError);
         }
 
-        return ParsePorcelainWholeFile(result.StandardOutput);
+        return await Task.Run(
+            () => ParsePorcelainWholeFile(result.StandardOutput),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static ProcessStartInfo CreateGitStartInfo(string arguments, string? workingDirectory)
