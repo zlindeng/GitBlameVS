@@ -2,10 +2,10 @@
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
     <Identity Id="Gittoy.84e2f5f4-a96c-4973-9788-1d77f65936c6" Version="0.2.9" Language="zh-CN" Publisher="Zelin Deng" />
-    <DisplayName>Git Blame for Vs</DisplayName>
+    <DisplayName>Git Blame for Visual Studio</DisplayName>
     <Description>Displays inline Git blame information in the Visual Studio editor.</Description>
     <Preview>true</Preview>
-    <MoreInfo>https://github.com/zlindeng/GitBlameForVs#readme</MoreInfo>
+    <MoreInfo>https://github.com/zlindeng/GitBlameVS#readme</MoreInfo>
     <License>LICENSE</License>
     <Icon>assets\icon.png</Icon>
     <PreviewImage>assets\preview.gif</PreviewImage>
