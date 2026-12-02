@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="Gittoy.84e2f5f4-a96c-4973-9788-1d77f65936c6" Version="0.2.9" Language="zh-CN" Publisher="DL" />
+    <Identity Id="Gittoy.84e2f5f4-a96c-4973-9788-1d77f65936c6" Version="0.2.9" Language="zh-CN" Publisher="Zelin Deng" />
     <DisplayName>Git Blame for Vs</DisplayName>
-    <Description>Visual Studio 的编辑器行内 Git blame。EN:  Git blame  extension for Visual Studio.</Description>
+    <Description>Displays inline Git blame information in the Visual Studio editor.</Description>
     <Preview>true</Preview>
-    <MoreInfo>https://github.com/dlforge/GitBlameForVs#readme</MoreInfo>
+    <MoreInfo>https://github.com/zlindeng/GitBlameForVs#readme</MoreInfo>
     <License>LICENSE</License>
     <Icon>assets\icon.png</Icon>
     <PreviewImage>assets\preview.gif</PreviewImage>
-    <Tags>Git Blame,</Tags>
+    <Tags>Git Blame</Tags>
   </Metadata>
   <Installation>
     <InstallationTarget Id="Microsoft.VisualStudio.Community" Version="[17.0,)">
