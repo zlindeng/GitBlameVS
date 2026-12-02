@@ -1,29 +1,32 @@
-# Git Blame For Visual Studio
+# Git Blame for Visual Studio
 
-在 Visual Studio 编辑器中，光标所在行自动内联显示 Git blame 信息 —— 无需切换窗口，随时知道这一行代码是谁改的、什么时候改的、为什么改。
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+Displays Git blame information inline for the line under the cursor in the Visual Studio editor. No context switching is required to see who changed a line, when it was changed, and why.
 
 ![preview](assets/preview.gif)
 
-## 功能特性
+## Features
 
-- **行内 blame 提示**：光标停在哪一行，行尾自动显示作者、时间、提交说明
-- **悬停查看完整信息**：鼠标悬停在 blame 文本上，弹出完整 commit hash、作者、精确时间、完整提交说明
+- **Inline blame information**: Displays the author, timestamp, and commit message at the end of the line under the cursor.
+- **Full details on hover**: Hover over the blame text to view the full commit hash, author, exact timestamp, and complete commit message.
 
-## 环境要求
+## Requirements
 
-- Visual Studio 2022 或更高版本（Community / Professional / Enterprise 均可）
-- 本机已安装 Git，并确保 `git` 命令在系统 PATH 中可用
-- 打开的项目需要是一个 Git 仓库
+- Visual Studio 2022 or later (Community, Professional, or Enterprise)
+- Git installed locally and the `git` command available in the system PATH
+- The opened project must be a Git repository
 
-## 3 种安装方式
-- 1、通过插件市场，搜索 GitBlameForVs 安装
-- 2、前往 Releases 页面，下载最 .vsix 手动安装
-- 3、源码编译，生成产物在 `bin\Release\GitBlameForVs.vsix`
+## Installation
 
-## 许可协议
+1. Search for `GitBlameForVs` in the Visual Studio Marketplace and install it.
+2. Go to the Releases page, download the latest `.vsix` package, and install it manually.
+3. Build from source. The output is generated at `bin\Release\GitBlameForVs.vsix`.
 
-本项目基于 [Apache License 2.0](LICENSE) 开源。
+## License
 
-## 贡献
+This project is licensed under the [Apache License 2.0](LICENSE).
 
-欢迎提 Issue 或 Pull Request。如果这个插件对你有帮助，也欢迎点个 Star。
+## Contributing
+
+Issues and pull requests are welcome. If you find this extension useful, please consider giving it a star.
