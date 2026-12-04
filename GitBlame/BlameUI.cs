@@ -477,6 +477,17 @@ namespace GitBlameForVs.GitBlame
                 if (!anchor.IsMouseOver && !tooltipContent.IsMouseOver)
                     popup.IsOpen = false;
             };
+
+            // The blame text is rendered right next to the caret, which is usually where the
+            // pointer still is, so a new adornment can appear underneath a pointer that never
+            // moved towards it. That hover is not a request for the full details, so treat the
+            // tooltip as dismissed until the pointer leaves the blame text and comes back onto
+            // it, which is the deliberate gesture for opening it.
+            anchor.Loaded += (_, _) =>
+            {
+                if (IsPointerOver(anchor))
+                    popupDismissedUntilAnchorMouseLeave = true;
+            };
             anchor.MouseEnter += (_, _) =>
             {
                 if (popupDismissedUntilAnchorMouseLeave)
@@ -543,6 +554,13 @@ namespace GitBlameForVs.GitBlame
                 var pointerPosition = Mouse.GetPosition(anchor);
                 popup.PlacementRectangle = new Rect(pointerPosition, new Size(0, 0));
             }
+        }
+
+        private static bool IsPointerOver(FrameworkElement element)
+        {
+            var pointerPosition = Mouse.GetPosition(element);
+            return pointerPosition.X >= 0 && pointerPosition.Y >= 0 &&
+                pointerPosition.X <= element.ActualWidth && pointerPosition.Y <= element.ActualHeight;
         }
 
         private static void ApplyPopupTheme(Border tooltipContent)

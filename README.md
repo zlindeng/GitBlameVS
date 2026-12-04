@@ -9,7 +9,7 @@ Displays Git blame information inline for the line under the cursor in the Visua
 ## Features
 
 - **Inline blame information**: Displays the author, timestamp, and commit message at the end of the line under the cursor.
-- **Full details on hover**: Hover over the blame text to view the full commit hash, author, exact timestamp, and complete commit message.
+- **Full details on hover**: Hover over the blame text to view the full commit hash, author, exact timestamp, and complete commit message. If the blame text appears right under the pointer, move the pointer away and back over it to open the details.
 
 ## Requirements
 
