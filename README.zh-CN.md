@@ -4,6 +4,9 @@
 
 在 Visual Studio 编辑器中，光标所在行会自动显示 Git blame 信息。无需切换窗口，即可查看这一行代码的修改者、修改时间和提交原因。
 
+> [!NOTE]
+> 这是自用的插件，功能和交互可能随时做出颠覆性改动，不保证向后兼容。
+
 ![preview](assets/preview.gif)
 
 ## 功能特性
@@ -27,6 +30,3 @@
 
 本项目基于 [Apache License 2.0](LICENSE) 开源。
 
-## 贡献
-
-欢迎提交 Issue 或 Pull Request。如果这个插件对你有帮助，也欢迎点个 Star。

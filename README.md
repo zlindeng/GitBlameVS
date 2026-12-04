@@ -4,6 +4,9 @@
 
 Displays Git blame information inline for the line under the cursor in the Visual Studio editor. No context switching is required to see who changed a line, when it was changed, and why.
 
+> [!NOTE]
+> This extension is built and maintained for personal use. Features and behavior may change drastically between versions, including incompatibly.
+
 ![preview](assets/preview.gif)
 
 ## Features
@@ -27,6 +30,3 @@ Displays Git blame information inline for the line under the cursor in the Visua
 
 This project is licensed under the [Apache License 2.0](LICENSE).
 
-## Contributing
-
-Issues and pull requests are welcome. If you find this extension useful, please consider giving it a star.
