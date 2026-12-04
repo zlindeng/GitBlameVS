@@ -16,7 +16,7 @@
 
 ## 环境要求
 
-- Visual Studio 2022 或更高版本（Community / Professional / Enterprise 均可）
+- Visual Studio 2026（日常使用并验证的版本，其他版本未测试）
 - 本机已安装 Git，并确保 `git` 命令在系统 PATH 中可用
 - 打开的项目需要是一个 Git 仓库
 

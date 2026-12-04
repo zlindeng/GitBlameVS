@@ -16,7 +16,7 @@ Displays Git blame information inline for the line under the cursor in the Visua
 
 ## Requirements
 
-- Visual Studio 2022 or later (Community, Professional, or Enterprise)
+- Visual Studio 2026, which is the version used for daily work; other versions have not been tested
 - Git installed locally and the `git` command available in the system PATH
 - The opened project must be a Git repository
 
