@@ -19,14 +19,14 @@ namespace GitBlameForVs.Adornment
         private readonly BlameCache _cache = new();
         private readonly CommitMessageCache _messageCache = new();
         private readonly ITextDocument? _document;
-        private ITextSnapshot? _baselineSnapshot;
+        private ITextSnapshot? _savedSnapshot;
         private CancellationTokenSource? _debounceCts;
         private DateTimeOffset? _lastEditTime;
         private long _updateGeneration;
         private string? _lastRequestedFilePath;
         private int _lastRequestedLineNumber = -1;
         private string? _lastRequestedLineText;
-        private bool _lastRequestedLineIsChanged;
+        private bool _lastRequestedLineIsModifiedSinceSave;
 
         public LineBlameAdornmentManager(IWpfTextView textView)
         {
@@ -40,7 +40,7 @@ namespace GitBlameForVs.Adornment
             if (_document == null)
                 return;
 
-            _baselineSnapshot = _textView.TextBuffer.CurrentSnapshot;
+            _savedSnapshot = _textView.TextBuffer.CurrentSnapshot;
             _textView.Caret.PositionChanged += OnCaretPositionChanged;
             _textView.LayoutChanged += OnLayoutChanged;
             _textView.GotAggregateFocus += OnAggregateFocusChanged;
@@ -64,7 +64,7 @@ namespace GitBlameForVs.Adornment
                 e.FileActionType == FileActionTypes.DocumentRenamed)
             {
                 _cache.InvalidateFile(e.FilePath);
-                _baselineSnapshot = _textView.TextBuffer.CurrentSnapshot;
+                _savedSnapshot = _textView.TextBuffer.CurrentSnapshot;
                 RequestUpdate(force: true);
             }
         }
@@ -92,7 +92,7 @@ namespace GitBlameForVs.Adornment
             if (!_textView.HasAggregateFocus)
             {
                 CancelPendingUpdate();
-                _blameUI.Clear();
+                _blameUI.ClearAdornments();
                 ResetLastRequestedLine();
                 return;
             }
@@ -101,12 +101,12 @@ namespace GitBlameForVs.Adornment
             var snapshotLine = caretPoint.GetContainingLine();
             string filePath = GetFilePath();
             string lineText = snapshotLine.GetText();
-            bool lineIsChanged = IsLineContentChanged(snapshotLine);
+            bool lineIsModifiedSinceSave = IsLineModifiedSinceSave(snapshotLine);
             if (!force &&
                 string.Equals(_lastRequestedFilePath, filePath, StringComparison.OrdinalIgnoreCase) &&
                 _lastRequestedLineNumber == snapshotLine.LineNumber &&
                 _lastRequestedLineText == lineText &&
-                _lastRequestedLineIsChanged == lineIsChanged)
+                _lastRequestedLineIsModifiedSinceSave == lineIsModifiedSinceSave)
             {
                 return;
             }
@@ -114,13 +114,13 @@ namespace GitBlameForVs.Adornment
             _lastRequestedFilePath = filePath;
             _lastRequestedLineNumber = snapshotLine.LineNumber;
             _lastRequestedLineText = lineText;
-            _lastRequestedLineIsChanged = lineIsChanged;
+            _lastRequestedLineIsModifiedSinceSave = lineIsModifiedSinceSave;
 
             long generation = CancelPendingUpdate();
-            _blameUI.Clear();
+            _blameUI.ClearAdornments();
             if (string.IsNullOrWhiteSpace(filePath) ||
                 string.IsNullOrWhiteSpace(lineText) ||
-                lineIsChanged)
+                lineIsModifiedSinceSave)
             {
                 return;
             }
@@ -144,7 +144,7 @@ namespace GitBlameForVs.Adornment
             _lastRequestedFilePath = null;
             _lastRequestedLineNumber = -1;
             _lastRequestedLineText = null;
-            _lastRequestedLineIsChanged = false;
+            _lastRequestedLineIsModifiedSinceSave = false;
         }
 
         private async Task DebouncedUpdateAsync(
@@ -180,20 +180,20 @@ namespace GitBlameForVs.Adornment
             }
         }
 
-        private bool IsLatest(long generation) =>
+        private bool IsLatestUpdate(long generation) =>
             generation == Interlocked.Read(ref _updateGeneration);
 
         private async Task UpdateAdornmentAsync(long generation, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!IsLatest(generation) || _textView.IsClosed)
+            if (!IsLatestUpdate(generation) || _textView.IsClosed)
                 return;
 
             var caretPoint = _textView.Caret.Position.BufferPosition;
             var snapshotLine = caretPoint.GetContainingLine();
             var viewLine = _textView.GetTextViewLineContainingBufferPosition(caretPoint);
             if (viewLine == null ||
-                IsLineContentChanged(snapshotLine) ||
+                IsLineModifiedSinceSave(snapshotLine) ||
                 string.IsNullOrWhiteSpace(snapshotLine.GetText()))
             {
                 return;
@@ -212,9 +212,9 @@ namespace GitBlameForVs.Adornment
             var currentCaretPoint = _textView.Caret.Position.BufferPosition;
             var currentSnapshotLine = currentCaretPoint.GetContainingLine();
             if (currentSnapshotLine.LineNumber != snapshotLine.LineNumber ||
-                IsLineContentChanged(currentSnapshotLine) ||
+                IsLineModifiedSinceSave(currentSnapshotLine) ||
                 string.IsNullOrWhiteSpace(currentSnapshotLine.GetText()) ||
-                !IsLatest(generation))
+                !IsLatestUpdate(generation))
             {
                 return;
             }
@@ -231,12 +231,12 @@ namespace GitBlameForVs.Adornment
 
         private void RenderFailureAdornment(long generation, Exception error)
         {
-            if (!IsLatest(generation) || _textView.IsClosed || !_blameUI.HasAdornmentLayer)
+            if (!IsLatestUpdate(generation) || _textView.IsClosed || !_blameUI.HasAdornmentLayer)
                 return;
 
             var caretPoint = _textView.Caret.Position.BufferPosition;
             var snapshotLine = caretPoint.GetContainingLine();
-            if (IsLineContentChanged(snapshotLine))
+            if (IsLineModifiedSinceSave(snapshotLine))
                 return;
 
             var viewLine = _textView.GetTextViewLineContainingBufferPosition(caretPoint);
@@ -244,24 +244,24 @@ namespace GitBlameForVs.Adornment
                 _blameUI.RenderFailure(viewLine, error);
         }
 
-        private bool IsLineContentChanged(ITextSnapshotLine currentLine)
+        private bool IsLineModifiedSinceSave(ITextSnapshotLine currentLine)
         {
-            if (_baselineSnapshot == null || _baselineSnapshot == currentLine.Snapshot)
+            if (_savedSnapshot == null || _savedSnapshot == currentLine.Snapshot)
                 return false;
 
             var trackingPoint = currentLine.Snapshot.CreateTrackingPoint(
                 currentLine.Start.Position, PointTrackingMode.Negative);
-            SnapshotPoint baselinePoint;
+            SnapshotPoint savedPoint;
             try
             {
-                baselinePoint = trackingPoint.GetPoint(_baselineSnapshot);
+                savedPoint = trackingPoint.GetPoint(_savedSnapshot);
             }
             catch
             {
                 return true;
             }
 
-            return currentLine.GetText() != baselinePoint.GetContainingLine().GetText();
+            return currentLine.GetText() != savedPoint.GetContainingLine().GetText();
         }
 
         private async Task<string?> LoadCommitMessageAsync(BlameEntry blame)

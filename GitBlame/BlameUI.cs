@@ -27,10 +27,10 @@ namespace GitBlameForVs.GitBlame
 {
     internal sealed class BlameUI
     {
-        private const int GitBlameMaxAuthorCharsDisplayed = 20;
-        private const double GitBlameGutterMarginRem = 4;
-        private const double GitBlameGutterGapRem = 0.5;
-        private const double GitBlameAvatarSizeRem = 1.0;
+        private const int MaxAuthorCharsDisplayed = 20;
+        private const double GutterMarginInEm = 4;
+        private const double GutterGapInEm = 0.5;
+        private const double AvatarSizeInEm = 1.0;
         private static readonly Color[] AuthorAvatarColors =
         {
             Color.FromRgb(0x6B, 0x8E, 0xC1),
@@ -54,7 +54,7 @@ namespace GitBlameForVs.GitBlame
 
         public bool HasAdornmentLayer => _layer != null;
 
-        public void Clear()
+        public void ClearAdornments()
         {
             _layer?.RemoveAllAdornments();
         }
@@ -85,12 +85,12 @@ namespace GitBlameForVs.GitBlame
             Func<BlameEntry, Task<string?>> loadCommitMessage,
             Func<string?, Task<byte[]?>> loadAuthorAvatar)
         {
-            double remSize = _textView.FormattedLineSource.DefaultTextProperties.FontRenderingEmSize;
-            double gutterGap = remSize * GitBlameGutterGapRem;
+            double emSize = _textView.FormattedLineSource.DefaultTextProperties.FontRenderingEmSize;
+            double gutterGap = emSize * GutterGapInEm;
             var foreground = CreateMutedForegroundBrush();
             var textBlock = new TextBlock
             {
-                Text = BlameText.FormatInline(blame, lastEditTime, GitBlameMaxAuthorCharsDisplayed),
+                Text = BlameText.FormatInline(blame, lastEditTime, MaxAuthorCharsDisplayed),
                 Foreground = foreground,
                 FontSize = _textView.FormattedLineSource.DefaultTextProperties.FontRenderingEmSize,
                 TextTrimming = TextTrimming.CharacterEllipsis,
@@ -261,11 +261,6 @@ namespace GitBlameForVs.GitBlame
             {
                 try
                 {
-                    // The WPF clipboard opens the clipboard to flush its data and fails with
-                    // CLIPBRD_E_CANT_OPEN whenever another process (a clipboard manager, for
-                    // example) holds it open for a moment. The WinForms clipboard hands the text
-                    // to the system in one step and leaves it owned by the clipboard, so the paste
-                    // does not depend on this thread pumping messages after the popup closes.
                     System.Windows.Forms.Clipboard.SetDataObject(commitHash, copy: true);
                     return true;
                 }
@@ -370,7 +365,7 @@ namespace GitBlameForVs.GitBlame
                 return;
 
             double gutterMargin = _textView.FormattedLineSource.DefaultTextProperties.FontRenderingEmSize
-                * GitBlameGutterMarginRem;
+                * GutterMarginInEm;
             double startX = Math.Max(line.TextRight, _textView.Caret.Left) + gutterMargin;
             double availableWidth = _textView.ViewportWidth - startX - gutterMargin;
             if (availableWidth <= 0)
@@ -412,7 +407,6 @@ namespace GitBlameForVs.GitBlame
             bool popupDismissedUntilAnchorMouseLeave = false;
             var copyCloseTimer = new DispatcherTimer
             {
-                // Long enough to read the "Copied SHA" confirmation next to the hash.
                 Interval = TimeSpan.FromMilliseconds(1200)
             };
             Action closePopup = () =>
@@ -460,7 +454,7 @@ namespace GitBlameForVs.GitBlame
             tooltipContent.SetResourceReference(
                 TextElement.ForegroundProperty, EnvironmentColors.ToolWindowTextBrushKey);
             popup.Child = tooltipContent;
-            bool tooltipContentRequested = false;
+            bool tooltipContentLoadStarted = false;
             bool themeChangedSubscribed = false;
             ThemeChangedEventHandler themeChangedHandler = _ => ApplyPopupTheme(tooltipContent);
 
@@ -479,11 +473,6 @@ namespace GitBlameForVs.GitBlame
                     popup.IsOpen = false;
             };
 
-            // The blame text is rendered right next to the caret, which is usually where the
-            // pointer still is, so a new adornment can appear underneath a pointer that never
-            // moved towards it. That hover is not a request for the full details, so treat the
-            // tooltip as dismissed until the pointer leaves the blame text and comes back onto
-            // it, which is the deliberate gesture for opening it.
             anchor.Loaded += (_, _) =>
             {
                 if (IsPointerOver(anchor))
@@ -520,10 +509,10 @@ namespace GitBlameForVs.GitBlame
                     themeChangedSubscribed = true;
                 }
 
-                if (tooltipContentRequested)
+                if (tooltipContentLoadStarted)
                     return;
 
-                tooltipContentRequested = true;
+                tooltipContentLoadStarted = true;
                 _ = LoadTooltipContentAsync(
                     tooltipContent,
                     blame,
@@ -721,11 +710,11 @@ namespace GitBlameForVs.GitBlame
                 Orientation = Orientation.Horizontal,
                 Margin = new Thickness(0, 0, 0, 6)
             };
-            double remSize = font.FontRenderingEmSize;
+            double emSize = font.FontRenderingEmSize;
             authorHeader.Children.Add(CreateAuthorAvatar(
                 blame,
-                remSize * GitBlameAvatarSizeRem,
-                remSize * GitBlameGutterGapRem,
+                emSize * AvatarSizeInEm,
+                emSize * GutterGapInEm,
                 out avatarImage));
             authorHeader.Children.Add(new TextBlock
             {

@@ -10,29 +10,21 @@ namespace GitBlameForVs.GitBlame
 {
     public class BlameCache
     {
-        // 按文件路径存放"整份文件的行号 -> blame 信息"映射
-        private readonly ConcurrentDictionary<string, Dictionary<int, BlameEntry>> _fileCache = new();
+        private readonly ConcurrentDictionary<string, Dictionary<int, BlameEntry>> _wholeFileBlameByFilePath = new();
 
         private readonly Dictionary<string, Task<PrefetchResult>> _prefetchTasks = new();
         private readonly object _prefetchTasksLock = new();
         private readonly CancellationTokenSource _lifetimeCancellationSource = new();
 
-        /// <summary>
-        /// 获取指定文件指定行的 blame 信息。
-        /// </summary>
-        /// <param name="filePath"></param>
-        /// <param name="line"></param>
-        /// <returns></returns>
         public async Task<BlameEntry?> GetOrFetchAsync(
             string filePath,
-            int line,
+            int lineNumber,
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            // 已经预取完成，直接查表，零额外开销
-            if (_fileCache.TryGetValue(filePath, out var lineDict))
-                return lineDict.TryGetValue(line, out var cached) ? cached : null;
+            if (_wholeFileBlameByFilePath.TryGetValue(filePath, out var blameByLineNumber))
+                return blameByLineNumber.TryGetValue(lineNumber, out var cachedBlame) ? cachedBlame : null;
 
             var prefetchTask = GetPrefetchTaskAsync(filePath);
             var prefetchResult = await AwaitWithCancellationAsync(prefetchTask, cancellationToken)
@@ -53,15 +45,15 @@ namespace GitBlameForVs.GitBlame
                 ExceptionDispatchInfo.Capture(prefetchResult.Error).Throw();
             }
 
-            if (prefetchResult.BlameByLine != null)
+            if (prefetchResult.BlameByLineNumber != null)
             {
-                _fileCache[filePath] = prefetchResult.BlameByLine;
-                return prefetchResult.BlameByLine.TryGetValue(line, out var cached)
-                    ? cached
+                _wholeFileBlameByFilePath[filePath] = prefetchResult.BlameByLineNumber;
+                return prefetchResult.BlameByLineNumber.TryGetValue(lineNumber, out var prefetchedBlame)
+                    ? prefetchedBlame
                     : null;
             }
 
-            return await Git.GetBlameAsync(filePath, line, cancellationToken)
+            return await Git.GetBlameAsync(filePath, lineNumber, cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -82,10 +74,10 @@ namespace GitBlameForVs.GitBlame
         {
             try
             {
-                var blameByLine = await Git.GetBlameForWholeFileAsync(
+                var blameByLineNumber = await Git.GetBlameForWholeFileAsync(
                     filePath,
                     _lifetimeCancellationSource.Token);
-                return new PrefetchResult(blameByLine, null);
+                return new PrefetchResult(blameByLineNumber, null);
             }
             catch (Exception error)
             {
@@ -124,23 +116,19 @@ namespace GitBlameForVs.GitBlame
 
         private sealed class PrefetchResult
         {
-            public PrefetchResult(Dictionary<int, BlameEntry>? blameByLine, Exception? error)
+            public PrefetchResult(Dictionary<int, BlameEntry>? blameByLineNumber, Exception? error)
             {
-                BlameByLine = blameByLine;
+                BlameByLineNumber = blameByLineNumber;
                 Error = error;
             }
 
-            public Dictionary<int, BlameEntry>? BlameByLine { get; }
+            public Dictionary<int, BlameEntry>? BlameByLineNumber { get; }
             public Exception? Error { get; }
         }
 
-        /// <summary>
-        /// 清除指定文件的缓存和预取任务。
-        /// </summary>
-        /// <param name="filePath"></param>
         public void InvalidateFile(string filePath)
         {
-            _fileCache.TryRemove(filePath, out _);
+            _wholeFileBlameByFilePath.TryRemove(filePath, out _);
             lock (_prefetchTasksLock)
                 _prefetchTasks.Remove(filePath);
         }

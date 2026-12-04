@@ -15,14 +15,6 @@ public class Git
     private static readonly TimeSpan WholeFileBlameTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan CommitMessageTimeout = TimeSpan.FromSeconds(3);
 
-    /// <summary>
-    /// 获取指定文件指定行的 blame 信息。
-    /// </summary>
-    /// <param name="filePath">文件路径</param>
-    /// <param name="lineNumber1Based">行号（从 1 开始）</param>
-    /// <returns>返回对应行的 GitBlameInfo；文件不可 blame 时返回 null</returns>
-    /// <exception cref="GitCommandException">Git 返回未预期的错误</exception>
-    /// <exception cref="TimeoutException">Git 命令超过超时时间</exception>
     public static async Task<BlameEntry?> GetBlameAsync(
         string filePath,
         int lineNumber1Based,
@@ -46,30 +38,12 @@ public class Git
             throw new GitCommandException("git blame", result.ExitCode, result.StandardError);
         }
 
-        return ParsePorcelain(result.StandardOutput);
-    }
-
-    /// <summary>
-    /// 解析 git blame --porcelain 输出，提取出 commit hash、author、author-time、summary 等信息。
-    /// </summary>
-    /// <param name="output">git blame --porcelain 输出内容</param>
-    /// <returns>返回解析后的 GitBlameInfo，如果解析失败则返回 null</returns>
-    private static BlameEntry? ParsePorcelain(string output)
-    {
-        if (string.IsNullOrWhiteSpace(output)) return null;
-
-        foreach (var blame in ParsePorcelainWholeFile(output).Values)
-            return blame;
+        foreach (var entry in ParsePorcelainWholeFile(result.StandardOutput).Values)
+            return entry;
 
         return null;
     }
 
-    /// <summary>
-    /// 获取指定 commit 的完整提交信息（commit message）。
-    /// </summary>
-    /// <param name="workingDir"></param>
-    /// <param name="commitHash"></param>
-    /// <returns></returns>
     public static async Task<string?> GetFullCommitMessageAsync(
         string workingDir,
         string commitHash,
@@ -90,11 +64,6 @@ public class Git
         return result.StandardOutput.Trim();
     }
 
-    /// <summary>
-    /// 一次性获取整个文件所有行的 blame 信息。
-    /// </summary>
-    /// <param name="filePath">文件路径</param>
-    /// <returns></returns>
     public static async Task<Dictionary<int, BlameEntry>?> GetBlameForWholeFileAsync(
         string filePath,
         CancellationToken cancellationToken = default)
@@ -228,16 +197,9 @@ public class Git
                message.Contains("no commits yet");
     }
 
-    private static bool IsZeroObjectId(string objectId)
-    {
-        foreach (char character in objectId)
-        {
-            if (character != '0')
-                return false;
-        }
-
-        return true;
-    }
+    private static bool IsZeroObjectId(string objectId) =>
+        objectId == BlameEntry.UncommittedHashSha1 ||
+        objectId == BlameEntry.UncommittedHashSha256;
 
     private sealed class GitProcessResult
     {
@@ -258,77 +220,76 @@ public class Git
         var result = new Dictionary<int, BlameEntry>();
         if (string.IsNullOrWhiteSpace(output)) return result;
 
-        // Git omits repeated commit metadata in porcelain output.
-        var commitCache = new Dictionary<string, BlameEntry>();
+        var commitMetadataByHash = new Dictionary<string, BlameEntry>();
         var lines = output.Split('\n');
-        BlameEntry? currentBlame = null;
+        BlameEntry? currentEntry = null;
 
         foreach (var rawLine in lines)
         {
             var line = rawLine.TrimEnd('\r');
-            if (TryParseHeader(line, out var commitHash, out var originalLineNumber, out var finalLineNumber, out var groupLineCount))
+            if (TryParseHeader(line, out var commitHash, out var sourceCommitLineNumber, out var currentFileLineNumber, out var linesInGroup))
             {
-                CompleteBlame(currentBlame, result, commitCache);
+                CompleteBlame(currentEntry, result, commitMetadataByHash);
 
-                currentBlame = new BlameEntry
+                currentEntry = new BlameEntry
                 {
                     CommitHash = commitHash,
-                    OriginalLineNumber = originalLineNumber,
-                    FinalLineNumber = finalLineNumber,
-                    GroupLineCount = groupLineCount
+                    SourceCommitLineNumber = sourceCommitLineNumber,
+                    CurrentFileLineNumber = currentFileLineNumber,
+                    LinesInGroup = linesInGroup
                 };
 
-                if (commitCache.TryGetValue(commitHash, out var cachedMetadata))
-                    CopyCommitMetadata(cachedMetadata, currentBlame);
+                if (commitMetadataByHash.TryGetValue(commitHash, out var cachedMetadata))
+                    CopyCommitMetadata(cachedMetadata, currentEntry);
 
                 continue;
             }
 
-            if (currentBlame == null)
+            if (currentEntry == null)
                 continue;
 
             if (line.StartsWith("\t", StringComparison.Ordinal))
             {
-                currentBlame.LineContent = line.Substring(1);
-                CompleteBlame(currentBlame, result, commitCache);
-                currentBlame = null;
+                currentEntry.SourceLineText = line.Substring(1);
+                CompleteBlame(currentEntry, result, commitMetadataByHash);
+                currentEntry = null;
                 continue;
             }
 
-            ParseMetadata(currentBlame, line);
+            ParseMetadata(currentEntry, line);
         }
 
-        CompleteBlame(currentBlame, result, commitCache);
+        CompleteBlame(currentEntry, result, commitMetadataByHash);
         return result;
     }
 
     private static bool TryParseHeader(
         string line,
         out string commitHash,
-        out int originalLineNumber,
-        out int finalLineNumber,
-        out int? groupLineCount)
+        out int sourceCommitLineNumber,
+        out int currentFileLineNumber,
+        out int? linesInGroup)
     {
         commitHash = string.Empty;
-        originalLineNumber = 0;
-        finalLineNumber = 0;
-        groupLineCount = null;
+        sourceCommitLineNumber = 0;
+        currentFileLineNumber = 0;
+        linesInGroup = null;
 
         var parts = line.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         if ((parts.Length != 3 && parts.Length != 4) ||
             !IsObjectId(parts[0]) ||
-            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out originalLineNumber) ||
-            !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out finalLineNumber))
+            !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out sourceCommitLineNumber) ||
+            !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out currentFileLineNumber))
         {
             return false;
         }
 
         if (parts.Length == 4)
         {
-            if (!int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedGroupLineCount))
+            if (!int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedLinesInGroup))
                 return false;
 
-            groupLineCount = parsedGroupLineCount;
+            linesInGroup = parsedLinesInGroup;
         }
 
         commitHash = parts[0];
@@ -353,32 +314,32 @@ public class Git
         return true;
     }
 
-    private static void ParseMetadata(BlameEntry blame, string line)
+    private static void ParseMetadata(BlameEntry entry, string line)
     {
         if (line.StartsWith("author ", StringComparison.Ordinal))
-            blame.Author = line.Substring("author ".Length);
+            entry.Author = line.Substring("author ".Length);
         else if (line.StartsWith("author-mail ", StringComparison.Ordinal))
-            blame.AuthorMail = line.Substring("author-mail ".Length);
+            entry.AuthorMail = line.Substring("author-mail ".Length);
         else if (line.StartsWith("author-time ", StringComparison.Ordinal))
-            blame.AuthorTime = ParseUnixTime(line.Substring("author-time ".Length)) ?? blame.AuthorTime;
+            entry.AuthorTime = ParseUnixTime(line.Substring("author-time ".Length)) ?? entry.AuthorTime;
         else if (line.StartsWith("author-tz ", StringComparison.Ordinal))
-            blame.AuthorTimeZone = line.Substring("author-tz ".Length);
+            entry.AuthorTimeZone = line.Substring("author-tz ".Length);
         else if (line.StartsWith("committer ", StringComparison.Ordinal))
-            blame.Committer = line.Substring("committer ".Length);
+            entry.Committer = line.Substring("committer ".Length);
         else if (line.StartsWith("committer-mail ", StringComparison.Ordinal))
-            blame.CommitterMail = line.Substring("committer-mail ".Length);
+            entry.CommitterMail = line.Substring("committer-mail ".Length);
         else if (line.StartsWith("committer-time ", StringComparison.Ordinal))
-            blame.CommitterTime = ParseUnixTime(line.Substring("committer-time ".Length));
+            entry.CommitterTime = ParseUnixTime(line.Substring("committer-time ".Length));
         else if (line.StartsWith("committer-tz ", StringComparison.Ordinal))
-            blame.CommitterTimeZone = line.Substring("committer-tz ".Length);
+            entry.CommitterTimeZone = line.Substring("committer-tz ".Length);
         else if (line.StartsWith("summary ", StringComparison.Ordinal))
-            blame.Summary = line.Substring("summary ".Length);
+            entry.Summary = line.Substring("summary ".Length);
         else if (line.StartsWith("previous ", StringComparison.Ordinal))
-            ParsePrevious(blame, line.Substring("previous ".Length));
+            ParsePrevious(entry, line.Substring("previous ".Length));
         else if (line.StartsWith("filename ", StringComparison.Ordinal))
-            blame.FileName = line.Substring("filename ".Length);
+            entry.SourceCommitFileName = line.Substring("filename ".Length);
         else if (line == "boundary")
-            blame.IsBoundary = true;
+            entry.IsBoundary = true;
     }
 
     private static DateTimeOffset? ParseUnixTime(string value)
@@ -396,7 +357,7 @@ public class Git
         }
     }
 
-    private static void ParsePrevious(BlameEntry blame, string value)
+    private static void ParsePrevious(BlameEntry entry, string value)
     {
         var separatorIndex = value.IndexOf(' ');
         if (separatorIndex <= 0)
@@ -406,24 +367,24 @@ public class Git
         if (!IsObjectId(previousCommitHash))
             return;
 
-        blame.PreviousCommitHash = previousCommitHash;
-        blame.PreviousFileName = value.Substring(separatorIndex + 1);
+        entry.PreviousCommitHash = previousCommitHash;
+        entry.PreviousFileName = value.Substring(separatorIndex + 1);
     }
 
     private static void CompleteBlame(
-        BlameEntry? blame,
+        BlameEntry? entry,
         Dictionary<int, BlameEntry> result,
-        Dictionary<string, BlameEntry> commitCache)
+        Dictionary<string, BlameEntry> commitMetadataByHash)
     {
-        if (blame == null || blame.CommitHash == null)
+        if (entry == null || entry.CommitHash == null)
             return;
 
-        if (commitCache.TryGetValue(blame.CommitHash, out var cachedMetadata))
-            CopyCommitMetadata(cachedMetadata, blame);
+        if (commitMetadataByHash.TryGetValue(entry.CommitHash, out var cachedMetadata))
+            CopyCommitMetadata(cachedMetadata, entry);
         else
-            commitCache[blame.CommitHash] = blame;
+            commitMetadataByHash[entry.CommitHash] = entry;
 
-        result[blame.FinalLineNumber] = blame;
+        result[entry.CurrentFileLineNumber] = entry;
     }
 
     private static void CopyCommitMetadata(BlameEntry source, BlameEntry destination)
@@ -439,7 +400,7 @@ public class Git
         destination.Summary = source.Summary;
         destination.PreviousCommitHash = source.PreviousCommitHash;
         destination.PreviousFileName = source.PreviousFileName;
-        destination.FileName = source.FileName;
+        destination.SourceCommitFileName = source.SourceCommitFileName;
         destination.IsBoundary = source.IsBoundary;
     }
 }
