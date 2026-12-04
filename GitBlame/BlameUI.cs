@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using GitBlameForVs.Localization;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Text;
@@ -84,8 +83,7 @@ namespace GitBlameForVs.GitBlame
             BlameEntry blame,
             DateTimeOffset? lastEditTime,
             Func<BlameEntry, Task<string?>> loadCommitMessage,
-            Func<string?, Task<byte[]?>> loadAuthorAvatar,
-            Func<BlameEntry, Task<CommitChangeStats?>> loadCommitChangeStats)
+            Func<string?, Task<byte[]?>> loadAuthorAvatar)
         {
             double remSize = _textView.FormattedLineSource.DefaultTextProperties.FontRenderingEmSize;
             double gutterGap = remSize * GitBlameGutterGapRem;
@@ -127,7 +125,6 @@ namespace GitBlameForVs.GitBlame
                 blame,
                 loadCommitMessage,
                 loadAuthorAvatar,
-                loadCommitChangeStats,
                 caretIsInUpperViewportHalf);
             if (!blame.IsUncommitted)
                 inlineBlameBorder.ContextMenu = CreateCommitContextMenu(blame);
@@ -391,7 +388,6 @@ namespace GitBlameForVs.GitBlame
             BlameEntry blame,
             Func<BlameEntry, Task<string?>> loadCommitMessage,
             Func<string?, Task<byte[]?>> loadAuthorAvatar,
-            Func<BlameEntry, Task<CommitChangeStats?>> loadCommitChangeStats,
             bool placeAbove)
         {
             var closeTimer = new DispatcherTimer
@@ -436,7 +432,6 @@ namespace GitBlameForVs.GitBlame
                     blame,
                     blame.Summary,
                     schedulePopupCloseAfterCopy,
-                    out _,
                     out _);
             var tooltipContent = new Border
             {
@@ -528,7 +523,6 @@ namespace GitBlameForVs.GitBlame
                     blame,
                     loadCommitMessage,
                     loadAuthorAvatar,
-                    loadCommitChangeStats,
                     schedulePopupCloseAfterCopy);
             };
             popup.Closed += (_, _) =>
@@ -621,7 +615,6 @@ namespace GitBlameForVs.GitBlame
             BlameEntry blame,
             Func<BlameEntry, Task<string?>> loadCommitMessage,
             Func<string?, Task<byte[]?>> loadAuthorAvatar,
-            Func<BlameEntry, Task<CommitChangeStats?>> loadCommitChangeStats,
             Action schedulePopupCloseAfterCopy)
         {
             try
@@ -630,9 +623,6 @@ namespace GitBlameForVs.GitBlame
                     !string.IsNullOrWhiteSpace(blame.AuthorMail)
                         ? loadAuthorAvatar(blame.AuthorMail)
                         : null;
-                Task<CommitChangeStats?>? changeStatsTask = blame.IsUncommitted
-                    ? null
-                    : loadCommitChangeStats(blame);
                 string? fullMessage = blame.IsUncommitted
                     ? null
                     : await loadCommitMessage(blame);
@@ -648,15 +638,10 @@ namespace GitBlameForVs.GitBlame
                     blame,
                     fullMessage,
                     schedulePopupCloseAfterCopy,
-                    out var avatarImage,
-                    out var changeStatsText);
+                    out var avatarImage);
                 tooltipContent.Child = commitTooltip;
-                var pendingUpdates = new List<Task>(2);
                 if (avatarBytesTask != null)
-                    pendingUpdates.Add(UpdateAuthorAvatarAsync(avatarBytesTask, avatarImage));
-                if (changeStatsTask != null)
-                    pendingUpdates.Add(UpdateChangeStatsAsync(changeStatsTask, changeStatsText));
-                await Task.WhenAll(pendingUpdates);
+                    await UpdateAuthorAvatarAsync(avatarBytesTask, avatarImage);
             }
             catch (Exception error)
             {
@@ -684,54 +669,6 @@ namespace GitBlameForVs.GitBlame
             catch (Exception error)
             {
                 Trace.TraceWarning($"Failed to load author avatar: {error.Message}");
-            }
-        }
-
-        private static void FormatChangeStatsText(TextBlock textBlock, CommitChangeStats changeStats)
-        {
-            textBlock.Inlines.Clear();
-            textBlock.Inlines.Add(new Run(
-                $"{changeStats.FilesChanged} {(changeStats.FilesChanged == 1 ? "file" : "files")} changed, "));
-            textBlock.Inlines.Add(CreateChangeStatRun(
-                $"+{changeStats.Insertions} {(changeStats.Insertions == 1 ? "insertion" : "insertions")}",
-                Color.FromRgb(0xD8, 0xF0, 0xDA),
-                Color.FromRgb(0x2F, 0x6B, 0x38)));
-            textBlock.Inlines.Add(new Run(", "));
-            textBlock.Inlines.Add(CreateChangeStatRun(
-                $"-{changeStats.Deletions} {(changeStats.Deletions == 1 ? "deletion" : "deletions")}",
-                Color.FromRgb(0xF6, 0xDE, 0xDE),
-                Color.FromRgb(0x8A, 0x3B, 0x3B)));
-        }
-
-        private static Run CreateChangeStatRun(string text, Color backgroundColor, Color foregroundColor)
-        {
-            return new Run(text)
-            {
-                Background = new SolidColorBrush(backgroundColor),
-                Foreground = new SolidColorBrush(foregroundColor)
-            };
-        }
-
-        [System.Diagnostics.CodeAnalysis.SuppressMessage(
-            "Usage",
-            "VSTHRD003",
-            Justification = "The statistics text is updated in the WPF visual tree and must resume on the UI dispatcher.")]
-        private static async Task UpdateChangeStatsAsync(
-            Task<CommitChangeStats?> changeStatsTask,
-            TextBlock changeStatsText)
-        {
-            try
-            {
-                var changeStats = await changeStatsTask;
-                if (changeStats != null)
-                {
-                    FormatChangeStatsText(changeStatsText, changeStats);
-                    changeStatsText.Visibility = Visibility.Visible;
-                }
-            }
-            catch (Exception error)
-            {
-                Trace.TraceWarning($"Failed to load Git commit change statistics: {error.Message}");
             }
         }
 
@@ -763,8 +700,7 @@ namespace GitBlameForVs.GitBlame
             BlameEntry blame,
             string? fullMessage,
             Action schedulePopupCloseAfterCopy,
-            out Image avatarImage,
-            out TextBlock changeStatsText)
+            out Image avatarImage)
         {
             var font = _textView.FormattedLineSource.DefaultTextProperties;
             var mutedForeground = CreateTooltipMutedForegroundBrush();
@@ -812,16 +748,6 @@ namespace GitBlameForVs.GitBlame
                 Background = mutedForeground,
                 Margin = new Thickness(0, 0, 0, 6)
             });
-
-            changeStatsText = new TextBlock
-            {
-                Foreground = mutedForeground,
-                FontFamily = font.Typeface.FontFamily,
-                FontSize = font.FontRenderingEmSize,
-                Margin = new Thickness(0, 0, 0, 6),
-                Visibility = Visibility.Collapsed
-            };
-            content.Children.Add(changeStatsText);
 
             var commitMessage = !string.IsNullOrWhiteSpace(fullMessage)
                 ? fullMessage
