@@ -2,18 +2,12 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-Displays Git blame information inline for the line under the cursor in the Visual Studio editor. No context switching is required to see who changed a line, when it was changed, and why.
+Shows Git blame information inline in the Visual Studio editor, with commit details on hover.
 
 > [!NOTE]
 > This extension is built and maintained for personal use. Features and behavior may change drastically between versions, including incompatibly.
 
 ![preview](assets/preview.gif)
-
-## Features
-
-- **Inline blame information**: Displays the author, timestamp, and commit message at the end of the line under the cursor.
-- **Full details on hover**: Hover over the blame text to view the full commit hash, author, exact timestamp, and complete commit message. If the blame text appears right under the pointer, move the pointer away and back over it to open the details.
-- **Stays open when clicked**: Clicking inside the details keeps them open even after the pointer leaves; they close when something else takes focus.
 
 ## Requirements
 
