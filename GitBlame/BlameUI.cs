@@ -45,6 +45,7 @@ namespace GitBlameForVs.GitBlame
 
         private readonly IWpfTextView _textView;
         private readonly IAdornmentLayer? _layer;
+        private int _openTooltipCount;
 
         public BlameUI(IWpfTextView textView, IAdornmentLayer? layer)
         {
@@ -53,6 +54,8 @@ namespace GitBlameForVs.GitBlame
         }
 
         public bool HasAdornmentLayer => _layer != null;
+
+        public bool IsTooltipOpen => _openTooltipCount > 0;
 
         public void ClearAdornments()
         {
@@ -405,6 +408,7 @@ namespace GitBlameForVs.GitBlame
                 StaysOpen = true
             };
             bool popupDismissedUntilAnchorMouseLeave = false;
+            bool tooltipPinnedUntilFocusLost = false;
             var copyCloseTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(1200)
@@ -439,6 +443,7 @@ namespace GitBlameForVs.GitBlame
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(8),
                 MaxWidth = 500,
+                Focusable = true,
                 Child = initialContent,
                 Effect = new DropShadowEffect
                 {
@@ -469,7 +474,7 @@ namespace GitBlameForVs.GitBlame
                     return;
                 }
 
-                if (!anchor.IsMouseOver && !tooltipContent.IsMouseOver)
+                if (!tooltipPinnedUntilFocusLost && !anchor.IsMouseOver && !tooltipContent.IsMouseOver)
                     popup.IsOpen = false;
             };
 
@@ -493,7 +498,26 @@ namespace GitBlameForVs.GitBlame
                 SchedulePopupClose();
             };
             tooltipContent.MouseEnter += (_, _) => closeTimer.Stop();
-            tooltipContent.MouseLeave += (_, _) => SchedulePopupClose();
+            tooltipContent.MouseLeave += (_, _) =>
+            {
+                if (tooltipPinnedUntilFocusLost)
+                    return;
+
+                SchedulePopupClose();
+            };
+            tooltipContent.PreviewMouseDown += (_, _) =>
+            {
+                closeTimer.Stop();
+                tooltipPinnedUntilFocusLost = tooltipContent.Focus();
+            };
+            tooltipContent.IsKeyboardFocusWithinChanged += (_, _) =>
+            {
+                if (!tooltipPinnedUntilFocusLost || tooltipContent.IsKeyboardFocusWithin)
+                    return;
+
+                tooltipPinnedUntilFocusLost = false;
+                popup.IsOpen = false;
+            };
             anchor.Unloaded += (_, _) =>
             {
                 closeTimer.Stop();
@@ -502,6 +526,7 @@ namespace GitBlameForVs.GitBlame
             };
             popup.Opened += (_, _) =>
             {
+                _openTooltipCount++;
                 ApplyPopupTheme(tooltipContent);
                 if (!themeChangedSubscribed)
                 {
@@ -522,6 +547,8 @@ namespace GitBlameForVs.GitBlame
             };
             popup.Closed += (_, _) =>
             {
+                _openTooltipCount = Math.Max(0, _openTooltipCount - 1);
+                tooltipPinnedUntilFocusLost = false;
                 copyCloseTimer.Stop();
                 if (!themeChangedSubscribed)
                     return;

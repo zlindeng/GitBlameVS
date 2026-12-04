@@ -91,6 +91,9 @@ namespace GitBlameForVs.Adornment
 
             if (!_textView.HasAggregateFocus)
             {
+                if (_blameUI.IsTooltipOpen)
+                    return;
+
                 CancelPendingUpdate();
                 _blameUI.ClearAdornments();
                 ResetLastRequestedLine();
