@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GitBlameForVs.Localization;
 using Microsoft.VisualStudio.PlatformUI;
 using Microsoft.VisualStudio.Text;
@@ -45,7 +46,7 @@ namespace GitBlameForVs.GitBlame
 
         private readonly IWpfTextView _textView;
         private readonly IAdornmentLayer? _layer;
-        private int _openTooltipCount;
+        private readonly List<Popup> _openTooltips = new();
 
         public BlameUI(IWpfTextView textView, IAdornmentLayer? layer)
         {
@@ -55,7 +56,19 @@ namespace GitBlameForVs.GitBlame
 
         public bool HasAdornmentLayer => _layer != null;
 
-        public bool IsTooltipOpen => _openTooltipCount > 0;
+        public bool IsPointerOverTooltip
+        {
+            get
+            {
+                foreach (var popup in _openTooltips)
+                {
+                    if (popup.Child is UIElement content && content.IsMouseOver)
+                        return true;
+                }
+
+                return false;
+            }
+        }
 
         public void ClearAdornments()
         {
@@ -408,7 +421,7 @@ namespace GitBlameForVs.GitBlame
                 StaysOpen = true
             };
             bool popupDismissedUntilAnchorMouseLeave = false;
-            bool tooltipPinnedUntilFocusLost = false;
+            bool tooltipPinned = false;
             var copyCloseTimer = new DispatcherTimer
             {
                 Interval = TimeSpan.FromMilliseconds(1200)
@@ -443,7 +456,6 @@ namespace GitBlameForVs.GitBlame
                 CornerRadius = new CornerRadius(8),
                 Padding = new Thickness(8),
                 MaxWidth = 500,
-                Focusable = true,
                 Child = initialContent,
                 Effect = new DropShadowEffect
                 {
@@ -474,7 +486,7 @@ namespace GitBlameForVs.GitBlame
                     return;
                 }
 
-                if (!tooltipPinnedUntilFocusLost && !anchor.IsMouseOver && !tooltipContent.IsMouseOver)
+                if (!tooltipPinned && !anchor.IsMouseOver && !tooltipContent.IsMouseOver)
                     popup.IsOpen = false;
             };
 
@@ -500,7 +512,7 @@ namespace GitBlameForVs.GitBlame
             tooltipContent.MouseEnter += (_, _) => closeTimer.Stop();
             tooltipContent.MouseLeave += (_, _) =>
             {
-                if (tooltipPinnedUntilFocusLost)
+                if (tooltipPinned)
                     return;
 
                 SchedulePopupClose();
@@ -508,15 +520,7 @@ namespace GitBlameForVs.GitBlame
             tooltipContent.PreviewMouseDown += (_, _) =>
             {
                 closeTimer.Stop();
-                tooltipPinnedUntilFocusLost = tooltipContent.Focus();
-            };
-            tooltipContent.IsKeyboardFocusWithinChanged += (_, _) =>
-            {
-                if (!tooltipPinnedUntilFocusLost || tooltipContent.IsKeyboardFocusWithin)
-                    return;
-
-                tooltipPinnedUntilFocusLost = false;
-                popup.IsOpen = false;
+                tooltipPinned = true;
             };
             anchor.Unloaded += (_, _) =>
             {
@@ -526,7 +530,8 @@ namespace GitBlameForVs.GitBlame
             };
             popup.Opened += (_, _) =>
             {
-                _openTooltipCount++;
+                _openTooltips.Add(popup);
+                InputManager.Current.PreProcessInput += CloseWhenClickingOutside;
                 ApplyPopupTheme(tooltipContent);
                 if (!themeChangedSubscribed)
                 {
@@ -547,9 +552,13 @@ namespace GitBlameForVs.GitBlame
             };
             popup.Closed += (_, _) =>
             {
-                _openTooltipCount = Math.Max(0, _openTooltipCount - 1);
-                tooltipPinnedUntilFocusLost = false;
+                _openTooltips.Remove(popup);
+                tooltipPinned = false;
+                InputManager.Current.PreProcessInput -= CloseWhenClickingOutside;
                 copyCloseTimer.Stop();
+                if (Keyboard.FocusedElement == null)
+                    Keyboard.Focus(_textView.VisualElement);
+
                 if (!themeChangedSubscribed)
                     return;
 
@@ -563,6 +572,16 @@ namespace GitBlameForVs.GitBlame
             {
                 closeTimer.Stop();
                 closeTimer.Start();
+            }
+
+            void CloseWhenClickingOutside(object sender, PreProcessInputEventArgs e)
+            {
+                if (e.StagingItem.Input is MouseButtonEventArgs mouseDown &&
+                    mouseDown.ButtonState == MouseButtonState.Pressed &&
+                    !IsPointerOver(tooltipContent))
+                {
+                    popup.IsOpen = false;
+                }
             }
 
             void UpdatePopupPosition()
