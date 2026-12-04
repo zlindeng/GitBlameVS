@@ -22,9 +22,8 @@
 
 ## 安装方式
 
-1. 在 Visual Studio 插件市场中搜索 `GitBlameForVs` 并安装。
-2. 前往 Releases 页面，下载最新的 `.vsix` 安装包并手动安装。
-3. 从源码编译，生成产物位于 `bin\Release\GitBlameForVs.vsix`。
+1. 从 [Visual Studio 插件市场](https://marketplace.visualstudio.com/items?itemName=dl.Gittoy) 安装 `Git Blame for Visual Studio`。
+2. 前往 [Releases 页面](https://github.com/zlindeng/GitBlameVS/releases) 下载最新的 `.vsix` 安装包并手动安装。
 
 ## 许可协议
 

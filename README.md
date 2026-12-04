@@ -22,9 +22,8 @@ Displays Git blame information inline for the line under the cursor in the Visua
 
 ## Installation
 
-1. Search for `GitBlameForVs` in the Visual Studio Marketplace and install it.
-2. Go to the Releases page, download the latest `.vsix` package, and install it manually.
-3. Build from source. The output is generated at `bin\Release\GitBlameForVs.vsix`.
+1. Install `Git Blame for Visual Studio` from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=dl.Gittoy).
+2. Download the latest `.vsix` package from the [Releases page](https://github.com/zlindeng/GitBlameVS/releases) and install it manually.
 
 ## License
 
