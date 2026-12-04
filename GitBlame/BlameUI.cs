@@ -261,7 +261,12 @@ namespace GitBlameForVs.GitBlame
             {
                 try
                 {
-                    Clipboard.SetText(commitHash, TextDataFormat.UnicodeText);
+                    // The WPF clipboard opens the clipboard to flush its data and fails with
+                    // CLIPBRD_E_CANT_OPEN whenever another process (a clipboard manager, for
+                    // example) holds it open for a moment. The WinForms clipboard hands the text
+                    // to the system in one step and leaves it owned by the clipboard, so the paste
+                    // does not depend on this thread pumping messages after the popup closes.
+                    System.Windows.Forms.Clipboard.SetDataObject(commitHash, copy: true);
                     return true;
                 }
                 catch (ExternalException error) when (attempt < 2)
@@ -407,7 +412,8 @@ namespace GitBlameForVs.GitBlame
             bool popupDismissedUntilAnchorMouseLeave = false;
             var copyCloseTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromMilliseconds(500)
+                // Long enough to read the "Copied SHA" confirmation next to the hash.
+                Interval = TimeSpan.FromMilliseconds(1200)
             };
             Action closePopup = () =>
             {
@@ -811,20 +817,41 @@ namespace GitBlameForVs.GitBlame
                     BorderThickness = new Thickness(0),
                     Cursor = Cursors.Hand
                 };
+                var copyStatus = new TextBlock
+                {
+                    Foreground = mutedForeground,
+                    FontFamily = font.Typeface.FontFamily,
+                    FontSize = font.FontRenderingEmSize,
+                    Margin = new Thickness(6, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Visibility = Visibility.Collapsed
+                };
+                var copyStatusTimer = new DispatcherTimer
+                {
+                    Interval = TimeSpan.FromSeconds(2)
+                };
+                copyStatusTimer.Tick += (_, _) =>
+                {
+                    copyStatusTimer.Stop();
+                    copyStatus.Text = string.Empty;
+                    copyStatus.Visibility = Visibility.Collapsed;
+                    copyButton.Content = CreateCopyIcon(mutedForeground);
+                };
                 copyButton.Click += (_, _) =>
                 {
-                    if (!TryCopyCommitHashToClipboard(commitHash))
-                    {
-                        copyButton.Content = CreateCopyIcon(mutedForeground);
-                        copyButton.ToolTip = BlameText.CopyShaFailed;
-                        return;
-                    }
-
-                    copyButton.Content = CreateCheckIcon(CreateTooltipMutedForegroundBrush());
-                    copyButton.ToolTip = BlameText.CopyShaCopied;
-                    schedulePopupCloseAfterCopy();
+                    bool copied = TryCopyCommitHashToClipboard(commitHash);
+                    copyButton.Content = copied
+                        ? CreateCheckIcon(CreateTooltipMutedForegroundBrush())
+                        : CreateCopyIcon(mutedForeground);
+                    copyStatus.Text = copied ? BlameText.CopyShaCopied : BlameText.CopyShaFailed;
+                    copyStatus.Visibility = Visibility.Visible;
+                    copyStatusTimer.Stop();
+                    copyStatusTimer.Start();
+                    if (copied)
+                        schedulePopupCloseAfterCopy();
                 };
                 hashControls.Children.Add(copyButton);
+                hashControls.Children.Add(copyStatus);
             }
 
             DockPanel.SetDock(hashControls, Dock.Right);
