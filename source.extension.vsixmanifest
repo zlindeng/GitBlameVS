@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PackageManifest Version="2.0.0" xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011" xmlns:d="http://schemas.microsoft.com/developer/vsx-schema-design/2011">
   <Metadata>
-    <Identity Id="Gittoy.84e2f5f4-a96c-4973-9788-1d77f65936c6" Version="0.3.0" Language="zh-CN" Publisher="Zelin Deng" />
+    <Identity Id="Gittoy.84e2f5f4-a96c-4973-9788-1d77f65936c6" Version="0.3.1" Language="zh-CN" Publisher="Ze lin" />
     <DisplayName>Git Blame for Visual Studio</DisplayName>
     <Description>Displays inline Git blame information in the Visual Studio editor.</Description>
     <Preview>true</Preview>
