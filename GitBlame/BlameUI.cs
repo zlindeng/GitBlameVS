@@ -47,11 +47,19 @@ namespace GitBlameForVs.GitBlame
         private readonly IWpfTextView _textView;
         private readonly IAdornmentLayer? _layer;
         private readonly List<Popup> _openTooltips = new();
+        private Point _lastPointerPositionInView;
 
         public BlameUI(IWpfTextView textView, IAdornmentLayer? layer)
         {
             _textView = textView;
             _layer = layer;
+            _lastPointerPositionInView = Mouse.GetPosition(textView.VisualElement);
+            textView.VisualElement.PreviewMouseMove += OnViewPointerMoved;
+        }
+
+        private void OnViewPointerMoved(object sender, MouseEventArgs e)
+        {
+            _lastPointerPositionInView = e.GetPosition(_textView.VisualElement);
         }
 
         public bool HasAdornmentLayer => _layer != null;
@@ -420,7 +428,7 @@ namespace GitBlameForVs.GitBlame
                 VerticalOffset = placeAbove ? -12 : 12,
                 StaysOpen = true
             };
-            bool popupDismissedUntilAnchorMouseLeave = false;
+            bool popupClosedUntilAnchorMouseLeave = false;
             bool tooltipPinned = false;
             var copyCloseTimer = new DispatcherTimer
             {
@@ -429,7 +437,7 @@ namespace GitBlameForVs.GitBlame
             Action closePopup = () =>
             {
                 closeTimer.Stop();
-                popupDismissedUntilAnchorMouseLeave = true;
+                popupClosedUntilAnchorMouseLeave = true;
                 popup.IsOpen = false;
                 closeTimer.Start();
             };
@@ -478,10 +486,10 @@ namespace GitBlameForVs.GitBlame
             closeTimer.Tick += (_, _) =>
             {
                 closeTimer.Stop();
-                if (popupDismissedUntilAnchorMouseLeave)
+                if (popupClosedUntilAnchorMouseLeave)
                 {
                     if (!anchor.IsMouseOver)
-                        popupDismissedUntilAnchorMouseLeave = false;
+                        popupClosedUntilAnchorMouseLeave = false;
 
                     return;
                 }
@@ -490,14 +498,9 @@ namespace GitBlameForVs.GitBlame
                     popup.IsOpen = false;
             };
 
-            anchor.Loaded += (_, _) =>
-            {
-                if (IsPointerOver(anchor))
-                    popupDismissedUntilAnchorMouseLeave = true;
-            };
             anchor.MouseEnter += (_, _) =>
             {
-                if (popupDismissedUntilAnchorMouseLeave)
+                if (popupClosedUntilAnchorMouseLeave || WasPointerAlreadyOnAnchor(anchor))
                     return;
 
                 closeTimer.Stop();
@@ -506,7 +509,7 @@ namespace GitBlameForVs.GitBlame
             };
             anchor.MouseLeave += (_, _) =>
             {
-                popupDismissedUntilAnchorMouseLeave = false;
+                popupClosedUntilAnchorMouseLeave = false;
                 SchedulePopupClose();
             };
             tooltipContent.MouseEnter += (_, _) => closeTimer.Stop();
@@ -591,11 +594,31 @@ namespace GitBlameForVs.GitBlame
             }
         }
 
+        private bool WasPointerAlreadyOnAnchor(FrameworkElement anchor)
+        {
+            GeneralTransform anchorToView;
+            try
+            {
+                anchorToView = anchor.TransformToAncestor(_textView.VisualElement);
+            }
+            catch (InvalidOperationException)
+            {
+                return false;
+            }
+
+            var anchorOrigin = anchorToView.Transform(new Point(0, 0));
+            var width = anchor.ActualWidth > 0 ? anchor.ActualWidth : anchor.DesiredSize.Width;
+            var height = anchor.ActualHeight > 0 ? anchor.ActualHeight : anchor.DesiredSize.Height;
+            return new Rect(anchorOrigin, new Size(width, height)).Contains(_lastPointerPositionInView);
+        }
+
         private static bool IsPointerOver(FrameworkElement element)
         {
             var pointerPosition = Mouse.GetPosition(element);
+            var width = element.ActualWidth > 0 ? element.ActualWidth : element.DesiredSize.Width;
+            var height = element.ActualHeight > 0 ? element.ActualHeight : element.DesiredSize.Height;
             return pointerPosition.X >= 0 && pointerPosition.Y >= 0 &&
-                pointerPosition.X <= element.ActualWidth && pointerPosition.Y <= element.ActualHeight;
+                pointerPosition.X <= width && pointerPosition.Y <= height;
         }
 
         private static void ApplyPopupTheme(Border tooltipContent)
