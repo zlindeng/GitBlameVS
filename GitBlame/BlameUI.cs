@@ -424,7 +424,7 @@ namespace GitBlameForVs.GitBlame
             bool tooltipPinned = false;
             var copyCloseTimer = new DispatcherTimer
             {
-                Interval = TimeSpan.FromMilliseconds(1200)
+                Interval = TimeSpan.FromMilliseconds(500)
             };
             Action closePopup = () =>
             {
@@ -852,41 +852,15 @@ namespace GitBlameForVs.GitBlame
                     BorderThickness = new Thickness(0),
                     Cursor = Cursors.Hand
                 };
-                var copyStatus = new TextBlock
-                {
-                    Foreground = mutedForeground,
-                    FontFamily = font.Typeface.FontFamily,
-                    FontSize = font.FontRenderingEmSize,
-                    Margin = new Thickness(6, 0, 0, 0),
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Visibility = Visibility.Collapsed
-                };
-                var copyStatusTimer = new DispatcherTimer
-                {
-                    Interval = TimeSpan.FromSeconds(2)
-                };
-                copyStatusTimer.Tick += (_, _) =>
-                {
-                    copyStatusTimer.Stop();
-                    copyStatus.Text = string.Empty;
-                    copyStatus.Visibility = Visibility.Collapsed;
-                    copyButton.Content = CreateCopyIcon(mutedForeground);
-                };
                 copyButton.Click += (_, _) =>
                 {
-                    bool copied = TryCopyCommitHashToClipboard(commitHash);
-                    copyButton.Content = copied
-                        ? CreateCheckIcon(CreateTooltipMutedForegroundBrush())
-                        : CreateCopyIcon(mutedForeground);
-                    copyStatus.Text = copied ? BlameText.CopyShaCopied : BlameText.CopyShaFailed;
-                    copyStatus.Visibility = Visibility.Visible;
-                    copyStatusTimer.Stop();
-                    copyStatusTimer.Start();
-                    if (copied)
-                        schedulePopupCloseAfterCopy();
+                    if (!TryCopyCommitHashToClipboard(commitHash))
+                        return;
+
+                    copyButton.Content = CreateCheckIcon(CreateTooltipMutedForegroundBrush());
+                    schedulePopupCloseAfterCopy();
                 };
                 hashControls.Children.Add(copyButton);
-                hashControls.Children.Add(copyStatus);
             }
 
             DockPanel.SetDock(hashControls, Dock.Right);
